@@ -20,6 +20,23 @@ struct WorkSession: Codable, Identifiable, Equatable {
     var end: Date { spans.last?.end ?? .distantPast }
 }
 
+struct SessionMonth: Identifiable {
+    let interval: DateInterval
+    let sessions: [WorkSession]
+    var id: Date { interval.start }
+    var duration: TimeInterval { sessions.reduce(0) { $0 + $1.duration } }
+    var title: String { interval.start.formatted(.dateTime.month(.wide).year()) }
+
+    // Keep each completed session whole, including sessions that cross a month boundary.
+    static func make(from sessions: [WorkSession], calendar: Calendar = .current) -> [SessionMonth] {
+        let grouped = Dictionary(grouping: sessions) { calendar.dateInterval(of: .month, for: $0.start) }
+        return grouped.compactMap { interval, sessions in
+            guard let interval else { return nil }
+            return SessionMonth(interval: interval, sessions: sessions.sorted { $0.start > $1.start })
+        }.sorted { $0.interval.start > $1.interval.start }
+    }
+}
+
 struct Project: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
@@ -171,12 +188,19 @@ enum CSVExport {
         return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
-    static func make(projects: [Project], now: Date) -> String {
+    static func make(projects: [Project], now: Date, month: DateInterval? = nil) -> String {
         let iso = ISO8601DateFormatter()
         var rows = ["Project,Client,Session,Start,End,Hours,Type,Note"]
         for var project in projects {
-            project.pause(at: now)
-            let sessions = project.sessions + [project.current].compactMap { $0 }
+            let sessions: [WorkSession]
+            if let month {
+                // Match the completed sessions shown in this history section. Month ends are exclusive.
+                sessions = project.sessions.filter { $0.start >= month.start && $0.start < month.end }
+                    .sorted { $0.start > $1.start }
+            } else {
+                project.pause(at: now)
+                sessions = project.sessions + [project.current].compactMap { $0 }
+            }
             for session in sessions {
                 // Export work intervals separately so pauses never appear as billable time.
                 for span in session.spans {

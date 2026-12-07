@@ -118,14 +118,23 @@ final class TrackerStore: ObservableObject {
         NSWorkspace.shared.selectFile(file.url.path, inFileViewerRootedAtPath: file.url.deletingLastPathComponent().path)
     }
 
-    func exportCSV(projectID: UUID? = nil) {
+    func exportCSV(projectID: UUID? = nil, month: DateInterval? = nil) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "Time Tracker \(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).csv"
-        panel.title = "Export time entries"
+        if let month {
+            let label = month.start.formatted(.dateTime.month(.wide).year())
+            let name = projectID.flatMap { project($0)?.name } ?? "Time Tracker"
+            let safeName = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            panel.nameFieldStringValue = "\(safeName) - \(label).csv"
+            panel.title = "Export \(label)"
+        } else {
+            panel.nameFieldStringValue = "Time Tracker \(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).csv"
+            panel.title = "Export time entries"
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try CSVExport.make(projects: projects.filter { projectID == nil || $0.id == projectID }, now: Date()).write(to: url, atomically: true, encoding: .utf8)
+            try CSVExport.make(projects: projects.filter { projectID == nil || $0.id == projectID }, now: Date(), month: month)
+                .write(to: url, atomically: true, encoding: .utf8)
         } catch { self.error = "Couldn’t export time: \(error.localizedDescription)" }
     }
 }

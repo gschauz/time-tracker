@@ -14,7 +14,7 @@ Open **Time Tracker** from `~/Documents/Codex/Applications`, or use the link bes
 - **Start** begins that project’s session. **Pause** freezes it; **Resume** continues it without counting the break.
 - **Stop** finishes the session and adds it to history. It resets the current session clock while preserving the project’s total.
 - **Add Time** records earlier work in hours and minutes, with an end date/time and an optional note. The entry starts that duration before the selected end time.
-- The session count at the bottom of a project opens its history. Individual entries can be deleted after confirmation.
+- The session count at the bottom of a project opens its history, organized by month and year with the newest month first. Each month shows its total hours and has an **Export CSV** button for that month's completed sessions. Individual entries can be deleted after confirmation.
 - The project’s **…** menu lets you rename it, export its time, or delete it after confirmation.
 
 Each project is independent; multiple projects can run at once. If you do that, the combined Today figure sums their time, including overlapping intervals.
@@ -33,6 +33,8 @@ Use the bottom **… → Show Data in Finder** menu to locate these files. If ex
 
 CSV export includes project, client, session ID, start/end timestamps, decimal hours, entry type, and note. Each uninterrupted work interval gets its own row, so breaks are never billed. Exports include elapsed time from unfinished sessions, marked **Unfinished**, without stopping any clocks. Timestamps include UTC timezone information. Project names, clients, and notes are escaped for spreadsheets.
 
+Monthly history uses each completed session's start date in your Mac's local time zone. Sessions that cross into another month stay together in their starting month, including all their work intervals. The monthly total and CSV include exactly those completed sessions; running or paused unfinished sessions appear after you press **Stop**. **Export All CSV** in history still exports the entire project, including unfinished time.
+
 ## Build and test
 
 Requires the macOS Command Line Tools with Swift 6 or newer (the tests use Swift Testing). Open `Package.swift` in Xcode to work on the project, or run:
@@ -43,6 +45,8 @@ bash scripts/test.sh
 ```
 
 The build script creates a temporary app in `../../work/swift-build/package` and applies an ad hoc local signature. Set `TIME_TRACKER_BUILD_DIR` to change the build directory. Distribution to other Macs would need Developer ID signing and notarization.
+
+To build for an Intel Mac (including a 2019 Mac) from either Intel or Apple silicon, run `TIME_TRACKER_ARCH=x86_64 bash scripts/build.sh`. This produces an Intel-only app targeting macOS 13 or later. Without this setting, the script builds for the current Mac's architecture. Build helpers run on the host architecture.
 
 ## Updates and source history
 

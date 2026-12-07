@@ -5,11 +5,14 @@ SCRATCH="${TIME_TRACKER_BUILD_DIR:-$ROOT/../../work/swift-build}"
 APP="${TIME_TRACKER_APP_PATH:-$SCRATCH/package/Time Tracker.app}"
 VERSION="$(cat "$ROOT/VERSION")"
 BUILD="$(cat "$ROOT/BUILD_NUMBER")"
+ARCH="${TIME_TRACKER_ARCH:-$(uname -m)}"
+[[ "$ARCH" == arm64 || "$ARCH" == x86_64 ]] || { echo 'TIME_TRACKER_ARCH must be arm64 or x86_64.' >&2; exit 1; }
+TARGET="$ARCH-apple-macosx13.0"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]] || { echo 'Invalid release version.' >&2; exit 1; }
 mkdir -p "$SCRATCH" "$APP/Contents/MacOS" "$APP/Contents/Resources"
 export CLANG_MODULE_CACHE_PATH="$SCRATCH/module-cache"
-swift build --disable-sandbox --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" --package-path "$ROOT" --scratch-path "$SCRATCH" -c release
-BIN="$(swift build --disable-sandbox --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" --package-path "$ROOT" --scratch-path "$SCRATCH" -c release --show-bin-path)"
+swift build --triple "$TARGET" --disable-sandbox --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" --package-path "$ROOT" --scratch-path "$SCRATCH" -c release
+BIN="$(swift build --triple "$TARGET" --disable-sandbox --cache-path "$SCRATCH/cache" --config-path "$SCRATCH/config" --security-path "$SCRATCH/security" --package-path "$ROOT" --scratch-path "$SCRATCH" -c release --show-bin-path)"
 cp "$BIN/TimeTracker" "$APP/Contents/MacOS/.TimeTracker.new"
 mv -f "$APP/Contents/MacOS/.TimeTracker.new" "$APP/Contents/MacOS/TimeTracker"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

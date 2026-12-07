@@ -101,6 +101,7 @@ struct HistoryView: View {
     @Environment(\.dismiss) var dismiss
     @State private var deleting: UUID?
     private var project: Project? { store.project(projectID) }
+    private var months: [SessionMonth] { SessionMonth.make(from: project?.sessions ?? []) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -125,25 +126,30 @@ struct HistoryView: View {
                             Text("Finish a timer or add time to see it here.").font(.system(size: 12))
                         }.foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(.vertical, 65)
                     }
-                    ForEach((project?.sessions ?? []).sorted { $0.start > $1.start }) { session in
-                        HStack(alignment: .top, spacing: 14) {
-                            Image(systemName: session.manual ? "plus.circle" : "stopwatch").foregroundStyle(Theme.secondary).padding(.top, 3)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(session.start.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 12, weight: .medium))
-                                Text("\(session.manual ? "Added manually" : "Tracked") · Ended \(session.end.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.system(size: 10)).foregroundStyle(Theme.secondary)
-                                if !session.note.isEmpty { Text(session.note).font(.system(size: 12)).textSelection(.enabled) }
+                    ForEach(months) { month in
+                        Section {
+                            ForEach(month.sessions) { session in
+                                HistorySessionRow(session: session) { deleting = session.id }
                             }
-                            Spacer()
-                            Text(TimeText.clock(session.duration)).font(.system(size: 14, weight: .medium)).monospacedDigit()
-                            Button { deleting = session.id } label: { Image(systemName: "trash").foregroundStyle(Theme.secondary) }
-                                .buttonStyle(.plain).clickCursor().help("Delete this entry").accessibilityLabel("Delete time entry")
-                        }.padding(15).background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
+                        } header: {
+                            HStack(spacing: 14) {
+                                Text(month.title).font(.system(size: 14, weight: .semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 3) {
+                                    Text(TimeText.hours(month.duration)).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                                    Text("Total hours").font(.system(size: 10)).foregroundStyle(Theme.secondary)
+                                }.accessibilityElement(children: .combine)
+                                Button("Export CSV…") { store.exportCSV(projectID: projectID, month: month.interval) }
+                                    .buttonStyle(TrackerButtonStyle(compact: true))
+                                    .accessibilityLabel("Export \(month.title) as CSV")
+                            }.padding(.top, 12).padding(.bottom, 4)
+                        }
                     }
                 }
-            }.frame(height: 300)
+            }.frame(height: 360)
             HStack {
-                Button("Export CSV…") { store.exportCSV(projectID: projectID) }
+                Button("Export All CSV…") { store.exportCSV(projectID: projectID) }
                     .buttonStyle(TrackerButtonStyle()).disabled((project?.sessions.isEmpty ?? true) && project?.current == nil)
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(TrackerButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
@@ -156,5 +162,26 @@ struct HistoryView: View {
                     deleting = nil
                 }
             } message: { Text("This time will be removed from the project’s total.") }
+    }
+}
+
+private struct HistorySessionRow: View {
+    let session: WorkSession
+    let delete: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: session.manual ? "plus.circle" : "stopwatch").foregroundStyle(Theme.secondary).padding(.top, 3)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(session.start.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 12, weight: .medium))
+                Text("\(session.manual ? "Added manually" : "Tracked") · Ended \(session.end.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.system(size: 10)).foregroundStyle(Theme.secondary)
+                if !session.note.isEmpty { Text(session.note).font(.system(size: 12)).textSelection(.enabled) }
+            }
+            Spacer()
+            Text(TimeText.clock(session.duration)).font(.system(size: 14, weight: .medium)).monospacedDigit()
+            Button(action: delete) { Image(systemName: "trash").foregroundStyle(Theme.secondary) }
+                .buttonStyle(.plain).clickCursor().help("Delete this entry").accessibilityLabel("Delete time entry")
+        }.padding(15).background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
     }
 }
