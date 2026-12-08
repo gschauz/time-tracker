@@ -98,8 +98,8 @@ struct SessionList: View {
     let showingAll: Bool
     @State private var deleting: UUID?
     @State private var monthOverrides: [Date: Bool] = [:]
-    @Namespace private var previewSpace
-    @State private var contentFrame: CGRect = .zero
+    @State private var atTop = true
+    @State private var atBottom = false
     private let rowHeight: CGFloat = 58
 
     private func row(_ session: WorkSession, compact: Bool) -> some View {
@@ -139,19 +139,17 @@ struct SessionList: View {
                 if recent.count > 2 {
                     let height = rowHeight * 2.5 + 8
                     ScrollView {
-                        rows.background(GeometryReader { geometry in
-                            Color.clear.preference(key: PreviewFrameKey.self,
-                                                   value: geometry.frame(in: .named(previewSpace)))
+                        rows.background(PreviewScrollObserver { top, bottom in
+                            atTop = top
+                            atBottom = bottom
                         })
                     }
-                    .coordinateSpace(name: previewSpace)
                     .frame(height: height)
-                    .onPreferenceChange(PreviewFrameKey.self) { contentFrame = $0 }
                     .mask(LinearGradient(stops: [
-                        .init(color: contentFrame.minY < -1 ? .clear : .black, location: 0),
+                        .init(color: atTop ? .black : .clear, location: 0),
                         .init(color: .black, location: 0.14),
                         .init(color: .black, location: 0.84),
-                        .init(color: contentFrame == .zero || contentFrame.maxY > height + 1 ? .clear : .black, location: 1)
+                        .init(color: atBottom ? .black : .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom))
                 } else { rows }
             }
@@ -166,9 +164,38 @@ struct SessionList: View {
     }
 }
 
-private struct PreviewFrameKey: PreferenceKey {
-    static let defaultValue = CGRect.zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+private struct PreviewScrollObserver: NSViewRepresentable {
+    let changed: (Bool, Bool) -> Void
+
+    final class Probe: NSView {
+        var changed: ((Bool, Bool) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(report),
+                                                   name: NSView.boundsDidChangeNotification, object: clip)
+            report()
+        }
+
+        @objc func report() {
+            guard let scroll = enclosingScrollView, let document = scroll.documentView else { return }
+            let visible = scroll.documentVisibleRect
+            let low = visible.minY <= document.bounds.minY + 1
+            let high = visible.maxY >= document.bounds.maxY - 1
+            let top = document.isFlipped ? low : high
+            let bottom = document.isFlipped ? high : low
+            DispatchQueue.main.async { [weak self] in self?.changed?(top, bottom) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {
+        view.changed = changed
+        view.report()
+    }
 }
 
 private struct HistorySessionRow: View {
