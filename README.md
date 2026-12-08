@@ -10,7 +10,7 @@ Open **Time Tracker** from `~/Documents/Codex/Applications`, or use the link bes
 
 - **New Project** creates a separate project with an optional client or description.
 - Use **Add Time** in a project header or in the menu bar. Duration starts at zero. The end time snaps to the nearest half hour, including the next hour or day.
-- The project card shows recent entries, newest end time first. Scroll the five-row preview or select **See all sessions** for monthly history. The current month opens automatically. Select another month to expand it or export its entries as CSV.
+- The project card shows recent entries, newest end time first. Scroll the two-and-a-half-row preview or select **See all sessions** for monthly history. The current month opens automatically. Select another month to expand it or export its entries as CSV.
 - Use a row’s trash button to delete an entry after confirmation. The project menu includes editing, full-project export, and project deletion.
 - Projects with the same client are grouped together. Click the client header to collapse or expand the group.
 

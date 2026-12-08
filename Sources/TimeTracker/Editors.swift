@@ -98,6 +98,8 @@ struct SessionList: View {
     let showingAll: Bool
     @State private var deleting: UUID?
     @State private var monthOverrides: [Date: Bool] = [:]
+    @Namespace private var previewSpace
+    @State private var contentFrame: CGRect = .zero
     private let rowHeight: CGFloat = 58
 
     private func row(_ session: WorkSession, compact: Bool) -> some View {
@@ -109,8 +111,10 @@ struct SessionList: View {
             if project.sessions.isEmpty {
                 Text("No time entries yet").font(.callout).foregroundStyle(Theme.secondary)
             } else if showingAll {
+                let months = SessionMonth.make(from: project.sessions)
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(SessionMonth.make(from: project.sessions)) { month in
+                    ForEach(months) { month in
+                        if month.id != months.first?.id { Divider().overlay(Color.white.opacity(0.18)) }
                         let open = monthOverrides[month.id] ?? month.interval.contains(store.now)
                         HStack {
                             Button { monthOverrides[month.id] = !open } label: {
@@ -132,13 +136,23 @@ struct SessionList: View {
                 let rows = LazyVStack(spacing: 4) {
                     ForEach(recent) { row($0, compact: true).frame(height: rowHeight) }
                 }
-                if recent.count > 5 {
-                    ScrollView { rows.padding(.bottom, 10) }
-                        .frame(height: 5 * rowHeight + 16)
-                        .mask(LinearGradient(stops: [.init(color: .black, location: 0),
-                                                     .init(color: .black, location: 0.97),
-                                                     .init(color: .clear, location: 1)],
-                                             startPoint: .top, endPoint: .bottom))
+                if recent.count > 2 {
+                    let height = rowHeight * 2.5 + 8
+                    ScrollView {
+                        rows.background(GeometryReader { geometry in
+                            Color.clear.preference(key: PreviewFrameKey.self,
+                                                   value: geometry.frame(in: .named(previewSpace)))
+                        })
+                    }
+                    .coordinateSpace(name: previewSpace)
+                    .frame(height: height)
+                    .onPreferenceChange(PreviewFrameKey.self) { contentFrame = $0 }
+                    .mask(LinearGradient(stops: [
+                        .init(color: contentFrame.minY < -1 ? .clear : .black, location: 0),
+                        .init(color: .black, location: 0.14),
+                        .init(color: .black, location: 0.84),
+                        .init(color: contentFrame == .zero || contentFrame.maxY > height + 1 ? .clear : .black, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
                 } else { rows }
             }
         }
@@ -150,6 +164,11 @@ struct SessionList: View {
                 }
             } message: { Text("This time will be removed from the project’s total.") }
     }
+}
+
+private struct PreviewFrameKey: PreferenceKey {
+    static let defaultValue = CGRect.zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
 }
 
 private struct HistorySessionRow: View {
