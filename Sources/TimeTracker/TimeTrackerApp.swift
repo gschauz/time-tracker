@@ -11,14 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return TrackerStore(file: DataFile(url: directory.appendingPathComponent("projects.json")))
     }()
     private var dashboard: NSWindow?
-    private var sleepObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.setActivationPolicy(.regular)
-        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.store.pauseAll(reason: "Your timers paused when your Mac went to sleep. Resume a project when you’re ready.")
-        }
         showDashboard()
         reportUpdateStatus()
     }
@@ -44,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        store.pauseAll()
+        if store.error != nil { store.save() }
         if !store.loadFailed, let error = store.error {
             let alert = NSAlert()
             alert.messageText = "Your time hasn’t been saved"
@@ -109,9 +105,8 @@ struct MenuBarLabel: View {
     @ObservedObject var store: TrackerStore
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: store.runningCount > 0 ? "stopwatch.fill" : "stopwatch")
-            if store.runningCount > 0 { Text("\(store.runningCount)").monospacedDigit() }
-        }.accessibilityLabel("Time Tracker, \(store.runningCount) running projects")
+            Image(systemName: "stopwatch")
+        }.accessibilityLabel("Time Tracker")
     }
 }
 
@@ -169,7 +164,6 @@ struct MenuBarView: View {
                                     }.fixedSize().accessibilityElement(children: .combine)
                                 }
                                 HStack {
-                                    if project.isRunning { StatusBadge(project: project) }
                                     Spacer()
                                     Button { show(.manual(project.id)) } label: {
                                         Label("Add Time", systemImage: "plus")
@@ -188,7 +182,7 @@ struct MenuBarView: View {
                     .buttonStyle(.plain).clickCursor().font(.system(size: 11))
                 Spacer()
                 Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
-                    .buttonStyle(.plain).clickCursor().help("Pause timers and quit").accessibilityLabel("Quit Time Tracker")
+                    .buttonStyle(.plain).clickCursor().help("Quit Time Tracker").accessibilityLabel("Quit Time Tracker")
             }.foregroundStyle(Theme.secondary).padding(16)
         }.frame(width: 354).background(Theme.canvas).preferredColorScheme(.dark).foregroundStyle(.white)
     }

@@ -215,3 +215,14 @@ enum CSVExport {
         return rows.joined(separator: "\r\n") + "\r\n"
     }
 }
+
+enum ManualEndTime {
+    static func rounded(_ date: Date, calendar: Calendar = .current) -> Date {
+        let minute = calendar.component(.minute, from: date)
+        let start = calendar.dateInterval(of: .minute, for: date)!.start
+        let remainder = minute % 30
+        return start.addingTimeInterval(Double((remainder < 15 ? -remainder : 30 - remainder) * 60))
+    }
+
+    static func latest(_ now: Date) -> Date { max(now, rounded(now)) }
+}

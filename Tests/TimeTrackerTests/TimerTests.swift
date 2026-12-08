@@ -5,6 +5,17 @@ import Foundation
 struct TimerTests {
     let epoch = Date(timeIntervalSince1970: 1_700_000_000)
 
+    @Test func testRoundedManualEndTime() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let midnight = Date(timeIntervalSince1970: 0)
+        for (minutes, expected) in [(492, 480), (510, 510), (527, 540), (525, 540), (1439, 1440)] {
+            let input = midnight.addingTimeInterval(Double(minutes * 60 + 12))
+            expectEqual(ManualEndTime.rounded(input, calendar: calendar),
+                        midnight.addingTimeInterval(Double(expected * 60)))
+        }
+    }
+
     @Test func testPauseResumeExcludesBreakAndStopKeepsTotal() {
         var project = Project(name: "Design")
         project.start(at: epoch)
@@ -107,17 +118,15 @@ struct TimerTests {
         project.start(at: epoch)
         try file.save(TrackerData(checkpoint: epoch.addingTimeInterval(90), projects: [project]))
         let store = TrackerStore(file: file)
-        expectTrue(store.projects[0].isPaused)
-        expectEqual(store.projects[0].currentDuration(at: Date()), 90)
+        expectNil(store.projects[0].current)
+        expectEqual(store.projects[0].sessions[0].duration, 90)
         expectTrue(store.notice != nil)
         store.addTime(project.id, duration: 1800, endedAt: epoch, note: "Research")
         expectEqual(store.projects[0].total(at: Date()), 1890)
-        store.start(project.id)
-        store.pauseAll(reason: "Sleep")
-        let saved = try file.load()
-        expectTrue(saved.projects[0].isPaused)
-        expectEqual(saved.projects[0].sessions[0].note, "Research")
-        expectEqual(store.notice, "Sleep")
+        let reloaded = TrackerStore(file: file)
+        expectEqual(reloaded.projects[0].sessions.count, 2)
+        expectEqual(reloaded.projects[0].sessions.last?.note, "Research")
+        expectEqual(reloaded.projects[0].total(at: Date()), 1890)
     }
 
     @Test @MainActor func testStoreBlocksEditsWhenSavedDataIsUnreadable() throws {
@@ -129,7 +138,7 @@ struct TimerTests {
         try original.write(to: file.url)
         let store = TrackerStore(file: file)
         store.saveProject(id: nil, name: "Must not overwrite", client: "")
-        store.pauseAll()
+        store.save()
         expectTrue(store.loadFailed)
         expectTrue(store.error != nil)
         expectTrue(store.projects.isEmpty)

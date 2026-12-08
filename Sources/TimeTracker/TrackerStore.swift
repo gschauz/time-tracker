@@ -2,12 +2,11 @@ import AppKit
 import Combine
 
 enum Editor: Identifiable {
-    case project(UUID?), manual(UUID), history(UUID)
+    case project(UUID?), manual(UUID)
     var id: String {
         switch self {
         case .project(let id): return "project-\(id?.uuidString ?? "new")"
         case .manual(let id): return "manual-\(id)"
-        case .history(let id): return "history-\(id)"
         }
     }
 }
@@ -21,10 +20,8 @@ final class TrackerStore: ObservableObject {
     private(set) var loadFailed = false
     private let file: DataFile?
     private var ticker: AnyCancellable?
-    private var ticks = 0
 
     var projects: [Project] { data.projects }
-    var runningCount: Int { projects.filter(\.isRunning).count }
     var today: DateInterval { Calendar.current.dateInterval(of: .day, for: now)! }
 
     init(file: DataFile? = nil, demo: Bool = false) {
@@ -32,19 +29,16 @@ final class TrackerStore: ObservableObject {
         if demo {
             var first = Project(name: "Brand identity", client: "Studio North")
             first.sessions = [WorkSession(spans: [TimeSpan(start: now.addingTimeInterval(-86400), duration: 12420)])]
-            first.start(at: now.addingTimeInterval(-2534))
             var second = Project(name: "Website design", client: "Studio North")
             second.sessions = [WorkSession(spans: [TimeSpan(start: now.addingTimeInterval(-172800), duration: 26100)])]
-            second.start(at: now.addingTimeInterval(-7200))
-            second.pause(at: now.addingTimeInterval(-5400))
             data.projects = [first, second, Project(name: "Monthly retainer", client: "Independent work")]
         } else if let file {
             do {
                 data = try file.load()
-                let recovered = data.projects.contains(where: \.isRunning)
+                let recovered = data.projects.contains { $0.current != nil }
                 if recovered {
-                    for index in data.projects.indices { data.projects[index].pause(at: min(data.checkpoint, now)) }
-                    notice = "Your unfinished timers were paused at the last saved checkpoint. Resume when you’re ready."
+                    for index in data.projects.indices { data.projects[index].stop(at: min(data.checkpoint, now)) }
+                    notice = "Previously unfinished time was saved to your session history."
                     save()
                 }
             } catch {
@@ -52,11 +46,9 @@ final class TrackerStore: ObservableObject {
                 self.error = "Couldn’t open saved time: \(error.localizedDescription) Your existing file has been left untouched."
             }
         }
-        ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect().sink { [weak self] date in
+        ticker = Timer.publish(every: 60, on: .main, in: .common).autoconnect().sink { [weak self] date in
             guard let self else { return }
             self.now = date
-            self.ticks += 1
-            if self.ticks % 10 == 0 && self.runningCount > 0 { self.save() }
         }
     }
 
@@ -68,9 +60,6 @@ final class TrackerStore: ObservableObject {
         mutate(&data.projects[index], now)
         save()
     }
-    func start(_ id: UUID) { update(id) { $0.start(at: $1) } }
-    func pause(_ id: UUID) { update(id) { $0.pause(at: $1) } }
-    func stop(_ id: UUID) { update(id) { $0.stop(at: $1) } }
 
     func saveProject(id: UUID?, name: String, client: String) {
         guard !loadFailed else { return }
@@ -82,7 +71,7 @@ final class TrackerStore: ObservableObject {
     }
 
     func addTime(_ id: UUID, duration: TimeInterval, endedAt: Date, note: String) {
-        guard duration.isFinite, duration > 0, endedAt <= Date().addingTimeInterval(1) else { return }
+        guard duration.isFinite, duration > 0, endedAt <= ManualEndTime.latest(Date()) else { return }
         update(id) { project, _ in
             project.sessions.append(WorkSession(spans: [TimeSpan(start: endedAt.addingTimeInterval(-duration), duration: duration)], note: note.trimmingCharacters(in: .whitespacesAndNewlines), manual: true))
         }
@@ -96,15 +85,6 @@ final class TrackerStore: ObservableObject {
         data.projects.removeAll { $0.id == id }
         save()
     }
-    func pauseAll(reason: String? = nil) {
-        guard !loadFailed else { return }
-        now = Date()
-        let hadRunning = runningCount > 0
-        for index in data.projects.indices { data.projects[index].pause(at: now) }
-        if hadRunning, let reason { notice = reason }
-        save()
-    }
-
     func save() {
         guard !loadFailed else { return }
         data.checkpoint = Date()
