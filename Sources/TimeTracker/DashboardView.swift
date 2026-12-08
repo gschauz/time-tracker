@@ -183,14 +183,18 @@ struct ProjectCard: View {
     private func periodTotal(_ label: String, period: Calendar.Component) -> some View {
         let interval = Calendar.autoupdatingCurrent.dateInterval(of: period, for: store.now)!
         let hours = project.duration(in: interval, at: store.now)
-        return VStack(alignment: .trailing) {
-            Text(TimeText.hours(hours)).font(.headline).monospacedDigit()
+        return headerTotal(label, duration: hours)
+    }
+
+    private func headerTotal(_ label: String, duration: TimeInterval) -> some View {
+        VStack(alignment: .trailing) {
+            Text(TimeText.hours(duration)).font(.title2.bold()).monospacedDigit()
             Text(label).font(.caption).foregroundStyle(Theme.secondary)
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue(TimeText.hours(hours))
+        .accessibilityValue(TimeText.hours(duration))
     }
 
     var body: some View {
@@ -204,10 +208,7 @@ struct ProjectCard: View {
                 Spacer()
                 periodTotal("This week", period: .weekOfYear)
                 periodTotal("This month", period: .month)
-                VStack(alignment: .trailing) {
-                    Text(TimeText.hours(project.total(at: store.now))).font(.title2.bold()).monospacedDigit()
-                    Text("Total time").font(.caption).foregroundStyle(Theme.secondary)
-                }
+                headerTotal("Total time", duration: project.total(at: store.now))
                 Button { store.editor = .manual(project.id) } label: { Label("Add Time", systemImage: "plus") }
                     .buttonStyle(TrackerButtonStyle(primary: true))
                 Menu {
