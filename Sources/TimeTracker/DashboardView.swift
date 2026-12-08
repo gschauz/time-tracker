@@ -180,6 +180,19 @@ struct ProjectCard: View {
     let delete: () -> Void
     @State private var showingAll = false
 
+    private func periodTotal(_ label: String, period: Calendar.Component) -> some View {
+        let interval = Calendar.autoupdatingCurrent.dateInterval(of: period, for: store.now)!
+        let hours = project.duration(in: interval, at: store.now)
+        return VStack(alignment: .trailing) {
+            Text(TimeText.hours(hours)).font(.headline).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(Theme.secondary)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(TimeText.hours(hours))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -189,6 +202,8 @@ struct ProjectCard: View {
                         .font(.caption).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
+                periodTotal("This week", period: .weekOfYear)
+                periodTotal("This month", period: .month)
                 VStack(alignment: .trailing) {
                     Text(TimeText.hours(project.total(at: store.now))).font(.title2.bold()).monospacedDigit()
                     Text("Total time").font(.caption).foregroundStyle(Theme.secondary)
